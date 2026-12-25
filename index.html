@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PowerLog: generator cost assistant</title>
+<meta name="claude:search" content="A chat-style generator fuel expense tracker. Type daily fuel purchases and running hours, then see a monthly power cost report with charts and saving tips in naira.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#132a2c;--mute:#566b6c;--line:#cfdad8;--pri:#0b6b5d;--on:#fff;--fuel:#e0a100;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1c1e;--card:#162a2d;--ink:#e5f0ee;--mute:#9bb3b1;--line:#2b464a;--pri:#4cc3a9;--on:#062a24;--fuel:#f2bc30}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1c1e;--card:#162a2d;--ink:#e5f0ee;--mute:#9bb3b1;--line:#2b464a;--pri:#4cc3a9;--on:#062a24;--fuel:#f2bc30}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{margin:0;font-size:28px}h2{font-size:17px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0}
+button{cursor:pointer}.go{background:var(--pri);color:var(--on);border-color:var(--pri)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row>input{flex:1}
+.mute{color:var(--mute);font-size:13px}
+.big{font-size:36px;font-weight:700;color:var(--pri)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stats b{display:block;font-size:20px}
+svg{width:100%;height:auto}
+ul{padding-left:18px;margin:0}li{margin-bottom:8px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}td{padding:6px 4px;border-top:1px solid var(--line);white-space:nowrap}
+</style></head><body><main>
+<h1>PowerLog</h1><div class="mute">Know what your generator is costing you.</div>
+<section>
+<h2>Tell me about a purchase</h2>
+<div class="mute">Example: “Bought 10 litres for 12500, ran 6 hours”</div>
+<div class="row"><input id="msg" aria-label="Your message" placeholder="Type litres, amount and hours"><button class="go" id="send">Save</button></div>
+<div class="row"><input id="date" type="date" aria-label="Date of purchase"></div>
+<p id="reply" role="status" class="mute"></p>
+<div class="row"><button id="demo">Try sample data</button><button id="wipe">Clear all</button></div>
+</section>
+<section>
+<h2>Monthly report</h2>
+<div class="row"><input id="month" type="month" aria-label="Report month"><input id="kw" type="number" min="0" step="0.1" aria-label="Average load in kilowatts" placeholder="Average load in kW (optional)"></div>
+<div id="report"></div>
+</section>
+<section>
+<h2>Solar audit agent</h2>
+<div class="mute">I ask a few questions, size a system roughly and prepare a summary for an installer. Nothing is sent anywhere.</div>
+<div id="chat" aria-live="polite"></div>
+<div class="row"><input id="ans" aria-label="Your answer" placeholder="Type your answer"><button class="go" id="next">Start audit</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),N=n=>'₦'+Math.round(n).toLocaleString();
+const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let logs=[],demo=false,armed=false;
+try{logs=JSON.parse(localStorage.getItem('powerlog'))||[]}catch(e){}
+$('date').value=today;$('month').value=today.slice(0,7);
+function save(){if(!demo)try{localStorage.setItem('powerlog',JSON.stringify(logs))}catch(e){}}
+function parse(t){t=t.toLowerCase().replace(/(\d),(?=\d{3})/g,'$1').replace(/₦/g,' n ');
+const l=t.match(/([\d.]+)\s*(?:litres?|liters?|ltrs?|l)\b/),h=t.match(/([\d.]+)\s*(?:hours?|hrs?|h)\b/);
+let rest=t;[l,h].forEach(m=>{if(m)rest=rest.replace(m[0],' ')});
+const a=rest.match(/([\d.]+)\s*(k)?\b/);
+if(!l||!a)return null;
+const r={l:+l[1],a:+a[1]*(a[2]?1000:1),h:h?+h[1]:0};
+return r.l>0&&r.a>0?r:null}
+$('send').onclick=()=>{const r=parse($('msg').value);
+if(!r){$('reply').textContent='I need litres and total amount, e.g. “10 litres 12500”. Add hours if you know them.';return}
+if(demo){logs=[];demo=false;try{logs=JSON.parse(localStorage.getItem('powerlog'))||[]}catch(e){}}
+r.d=$('date').value||today;logs.push(r);save();
+$('reply').textContent=`Saved: ${r.l} L for ${N(r.a)} (${N(r.a/r.l)}/L)`+(r.h?`, ${r.h} hours.`:'. No hours given.');
+$('msg').value='';$('month').value=r.d.slice(0,7);draw()};
+$('msg').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
+$('demo').onclick=()=>{demo=true;const m=today.slice(0,7);$('month').value=m;
+logs=[[1,10,12000,6],[4,10,12200,5],[7,15,18600,8],[10,10,12500,4],[14,20,25400,11],[18,10,13000,5],[21,15,19500,7]].map(([d,l,a,h])=>({d:m+'-'+String(d).padStart(2,'0'),l,a,h}));
+$('kw').value=1.5;$('reply').textContent='Showing made-up sample figures. Your saved entries are untouched.';draw()};
+$('wipe').onclick=()=>{if(!armed){armed=true;$('wipe').textContent='Tap again to delete everything';return}
+armed=false;$('wipe').textContent='Clear all';logs=[];demo=false;save();draw()};
+function draw(){const rows=logs.filter(r=>r.d.startsWith($('month').value)).sort((a,b)=>a.d.localeCompare(b.d)),el=$('report');
+if(!rows.length){el.innerHTML='<p class="mute">No purchases for this month yet. Save one above or try the sample data.</p>';return}
+const sum=(x,f)=>x.reduce((s,r)=>s+f(r),0),cost=sum(rows,r=>r.a),lit=sum(rows,r=>r.l),timed=rows.filter(r=>r.h),hrs=sum(timed,r=>r.h),
+perH=hrs?sum(timed,r=>r.a)/hrs:0,lph=hrs?sum(timed,r=>r.l)/hrs:0,kw=+$('kw').value;
+const days={};rows.forEach(r=>{const d=+r.d.slice(8);days[d]=(days[d]||0)+r.a});
+const max=Math.max(...Object.values(days));
+let bars='';for(let d=1;d<=31;d++)if(days[d]){const h=days[d]/max*100;bars+=`<rect x="${(d-1)*10+1}" y="${115-h}" width="8" height="${h}" rx="2" fill="var(--fuel)"><title>Day ${d}: ${N(days[d])}</title></rect>`}
+const tips=[];
+if(hrs){const run=new Set(timed.map(r=>r.d)).size;
+tips.push(`Running 1 hour less per purchase period (${run} logged) would save about <b>${N(run*perH)}</b>. Switch off when only small loads remain.`)}
+else tips.push('Add running hours to your entries so I can work out cost per hour.');
+const p=rows.map(r=>r.a/r.l),lo=Math.min(...p),extra=cost-lo*lit;
+if(extra>cost*.02)tips.push(`Your fuel price varied. Buying everything at your lowest price (${N(lo)}/L) would have saved <b>${N(extra)}</b>. Buy from a station with accurate pumps.`);
+if(kw&&lph){const s=lph/kw;tips.push(s>.6?`You use about ${s.toFixed(2)} L per kWh, which looks high. Check servicing, and whether the generator is oversized for your load.`:`You use about ${s.toFixed(2)} L per kWh. Keep up regular servicing to hold it there.`)}
+tips.push('Move heavy loads (ironing, pumping) to when grid power is on.');
+if(cost>80000)tips.push(`At this rate you would spend about <b>${N(cost*12)}</b> a year. Get an inverter or solar quote and compare.`);
+el.innerHTML=`<p class="mute">Recorded spend</p><div class="big">${N(cost)}</div>
+<div class="stats"><div><b>${lit.toFixed(1)} L</b>fuel bought</div><div><b>${N(cost/lit)}</b>average per litre</div>
+<div><b>${hrs?N(perH):'–'}</b>per running hour</div><div><b>${kw&&perH?N(perH/kw):'–'}</b>estimated per kWh</div></div>
+<h2 style="margin-top:16px">Spend by day</h2><svg viewBox="0 0 310 130" role="img" aria-label="Daily fuel spend"><path d="M0 115H310" stroke="var(--line)"/>${bars}<g fill="var(--mute)" font-size="9"><text y="127">1</text><text x="140" y="127">15</text><text x="298" y="127">31</text></g></svg>
+<h2>Ways to save</h2><ul>${tips.map(t=>`<li>${t}</li>`).join('')}</ul>
+<h2 style="margin-top:14px">Purchases</h2><div class="scroll"><table>${rows.map(r=>`<tr><td>${r.d.slice(5)}</td><td>${+r.l} L</td><td>${N(r.a)}</td><td>${r.h?+r.h+' h':'–'}</td></tr>`).join('')}</table></div>
+<p class="mute">Based on fuel purchased, so leftover fuel in the tank can shift the figures. Servicing and repairs are not included.</p>`}
+$('month').onchange=$('kw').oninput=draw;draw();
+
+const Q=[['biz','What type of business or school is this?'],['kw','What is your typical load in kW? (e.g. 3)','n'],['hrs','How many backup hours do you need each day?','n'],['spend','About how much do you spend on power monthly, in naira?','n'],['own','Are you the decision-maker for this property? (yes/no)','y'],['money','Do you have a budget, or want financing? (yes/no)','y'],['soon','Do you plan to buy within 3 months? (yes/no)','y']];
+let step=-1,A={};
+function say(t,me){const d=document.createElement('p');d.textContent=(me?'You: ':'Agent: ')+t;d.style.whiteSpace='pre-wrap';$('chat').appendChild(d)}
+function finish(){const sc=(A.spend>=80000?25:10)+(A.money?20:0)+(A.own?20:0)+(A.soon?20:0)+15;
+const next=sc>=70?'Ready for a site survey.':sc>=40?'Worth following up: confirm budget, approval and timing.':'Keep tracking your power costs for now.';
+say(`Indicative only:\nInverter: about ${(A.kw*1.25/.8).toFixed(1)} kVA\nUsable battery: about ${(A.kw*A.hrs).toFixed(1)} kWh\nReadiness score: ${sc}/100. ${next}\nA qualified installer must confirm sizing on site.`);
+say('Do you agree to prepare a summary you can send to an installer? (yes/no)');A.score=sc}
+$('next').onclick=()=>{if(step<0||step>Q.length){step=0;A={};$('chat').textContent='';say(Q[0][1]);$('next').textContent='Send';return}
+const v=$('ans').value.trim();if(!v)return;
+const t=step<Q.length?Q[step][2]:'y';let x=v;
+if(t==='n'){x=parseFloat(v.replace(/[,₦]/g,''));if(!(x>0)){say('Please enter a number above zero.');return}}
+if(t==='y'){if(!/^(y|yes|n|no)$/i.test(v)){say('Please answer yes or no.');return}x=/^y/i.test(v)}
+say(v,true);$('ans').value='';
+if(step<Q.length){A[Q[step][0]]=x;step++;step<Q.length?say(Q[step][1]):finish()}
+else{say(x?`Copy this summary:\nBusiness: ${A.biz}\nLoad: ${A.kw} kW, backup ${A.hrs} h\nMonthly power spend: ${N(A.spend)}\nDecision-maker: ${A.own?'yes':'no'}; budget/financing: ${A.money?'yes':'no'}; within 3 months: ${A.soon?'yes':'no'}\nScore: ${A.score}/100`:'Understood. No summary prepared.');step++;$('next').textContent='Start again'}};
+$('ans').onkeydown=e=>{if(e.key==='Enter')$('next').click()};
+</script></body></html>
